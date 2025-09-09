@@ -21,6 +21,7 @@ import com.baselet.diagram.draw.helper.Style;
 import com.baselet.diagram.draw.helper.StyleException;
 import com.baselet.diagram.draw.helper.theme.Theme;
 import com.baselet.diagram.draw.helper.theme.ThemeFactory;
+import com.baselet.control.enums.Rotation;
 
 public abstract class DrawHandler {
 
@@ -41,6 +42,8 @@ public abstract class DrawHandler {
 	private Layer layer = Layer.Background;
 
 	private boolean enableDrawing = true;
+    // ===== 添加旋转相关方法 =====
+    private Rotation rotation = Rotation.NONE;
 
 	/**
 	 * all background elements are drawn before drawing the foreground elements
@@ -69,6 +72,52 @@ public abstract class DrawHandler {
 		}
 		// if drawing is disabled don't add the DrawFunction to any collection
 	}
+
+    /**
+     * 设置元素的旋转角度
+     * @param rotation 旋转枚举值
+     */
+    public void setRotation(Rotation rotation) {
+        this.rotation = rotation != null ? rotation : Rotation.NONE;
+    }
+
+    /**
+     * 获取当前的旋转角度
+     * @return 旋转枚举值
+     */
+    public Rotation getRotation() {
+        return rotation;
+    }
+
+    /**
+     * 应用旋转变换到图形上下文
+     * 需要在具体实现类中重写此方法
+     */
+    protected void applyRotation() {
+        // 默认实现为空，需要在子类中具体实现
+    }
+
+    /**
+     * 重置旋转变换
+     * 需要在具体实现类中重写此方法
+     */
+    protected void resetRotation() {
+        // 默认实现为空，需要在子类中具体实现
+    }
+
+    /**
+     * 在绘制前应用旋转（在drawAll方法中调用）
+     */
+    protected void beforeDraw() {
+        applyRotation();
+    }
+
+    /**
+     * 在绘制后重置旋转（在drawAll方法中调用）
+     */
+    protected void afterDraw() {
+        resetRotation();
+    }
 
 	public void drawAll(boolean isSelected) {
 		if (isSelected) {
@@ -249,14 +298,19 @@ public abstract class DrawHandler {
 		this.style = style.cloneFromMe();
 	}
 
-	public void drawAll() {
-		for (DrawFunction d : drawablesBackground) {
-			d.run();
-		}
-		for (DrawFunction d : drawablesForeground) {
-			d.run();
-		}
-	}
+    public void drawAll() {
+        beforeDraw();
+        try {
+            for (DrawFunction d : drawablesBackground) {
+                d.run();
+            }
+            for (DrawFunction d : drawablesForeground) {
+                d.run();
+            }
+        } finally {
+            afterDraw();
+        }
+    }
 
 	public double getDistanceBorderToText() {
 		return 5;

@@ -32,6 +32,7 @@ import com.baselet.element.relation.facet.LineDescriptionBasePositionFacet;
 import com.baselet.element.relation.facet.LineDescriptionFacet;
 import com.baselet.element.relation.facet.LineDescriptionPositionFacet;
 import com.baselet.element.relation.facet.RelationLineTypeFacet;
+import com.baselet.element.facet.common.RotationFacet;
 
 /**
  * The basic settings of any NewGridElement.
@@ -42,7 +43,7 @@ public abstract class Settings {
 	// the following lists are default facet configurations. they are declared here as a simple overview and for easy reuse
     protected static final List<Facet> BASE = listOf(BackgroundColorFacet.INSTANCE, TransparencyFacet.INSTANCE, ForegroundColorFacet.INSTANCE, LayerFacet.INSTANCE, LineWidthFacet.INSTANCE, GroupFacet.INSTANCE, CommentFacet.INSTANCE, LinkFacet.INSTANCE);
 	protected static final List<Facet> BASE_WITH_LINETYPE = listOf(BASE, LineTypeFacet.INSTANCE, CustomDrawingFacet.INSTANCE, AdvancedDrawingsFacet.INSTANCE);
-	protected static final List<Facet> BASE_EXTENDED = listOf(BASE_WITH_LINETYPE, TextPrintFacet.INSTANCE, FontSizeFacet.INSTANCE);
+	protected static final List<Facet> BASE_EXTENDED = listOf(BASE_WITH_LINETYPE, TextPrintFacet.INSTANCE, FontSizeFacet.INSTANCE, RotationFacet.INSTANCE);
 
 	protected static final List<Facet> RELATION = listOf(BASE, FontSizeFacet.INSTANCE, RelationLineTypeFacet.INSTANCE, LineDescriptionFacet.INSTANCE, LineDescriptionBasePositionFacet.INSTANCE, LineDescriptionPositionFacet.INSTANCE_MESSAGE_START, LineDescriptionPositionFacet.INSTANCE_MESSAGE_END, LineDescriptionPositionFacet.INSTANCE_ROLE_START, LineDescriptionPositionFacet.INSTANCE_ROLE_END, LineDescriptionPositionFacet.INSTANCE_MESSAGE_CENTER);
 	protected static final List<Facet> MANUALRESIZE = listOf(BASE_EXTENDED, VerticalAlignFacet.INSTANCE, HorizontalAlignFacet.INSTANCE, ElementStyleFacet.INSTANCE);
@@ -126,13 +127,13 @@ public abstract class Settings {
 	}
 
 	public final List<Facet> getFacetsForSecondRun() {
-		initFacets();
-		return firstRunFacets;
+        initFacets();
+        return firstRunFacets;
 	}
 
-	public final List<Facet> getFacetsForFirstRun() {
-		initFacets();
-		return secondRunFacets;
+    public final List<Facet> getFacetsForFirstRun() {
+        initFacets();
+        return secondRunFacets;
 	}
 
 }

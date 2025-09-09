@@ -4,6 +4,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
@@ -15,6 +16,7 @@ import com.baselet.control.basics.geom.DimensionDouble;
 import com.baselet.control.basics.geom.PointDouble;
 import com.baselet.control.constants.Constants;
 import com.baselet.control.enums.AlignHorizontal;
+import com.baselet.control.enums.Rotation;
 import com.baselet.control.util.Utils;
 import com.baselet.diagram.DiagramHandler;
 import com.baselet.diagram.draw.DrawFunction;
@@ -27,12 +29,10 @@ import com.baselet.element.interfaces.GridElement;
 public class DrawHandlerSwing extends DrawHandler {
 
 	private Graphics2D g2;
-
 	protected DiagramHandler handler;
-
-	private boolean translate; // is used because pdf and svg export cut lines if they are drawn at (0,0)
-
+	private boolean translate;
 	private final GridElement gridElement;
+    private AffineTransform originalTransform;
 
 	public DrawHandlerSwing(GridElement gridElement) {
 		super();
@@ -40,19 +40,10 @@ public class DrawHandlerSwing extends DrawHandler {
 		javascriptCodeParser = new JavascriptParserSwing(this);
 	}
 
-	/**
-	 * Java Swing JComponents have a width of w, but only w-1 pixels are drawable
-	 * Therefore to draw a rectangle around the whole element, you must call g.drawRect(0,0,w-1,h-1)
-	 * To avoid this displacement pixel at every draw method, this method ensures you can never draw outside of the right component border
-	 * x is also important for width drawings which don't start at 0 (e.g. Deployment "3-dimensional" Rectangle)
-	 */
 	private double inBorderHorizontal(double width, double x) {
 		return Math.min(gridElement.getRectangle().getWidth() - x - 1, width);
 	}
 
-	/**
-	 * same as above but for vertical points
-	 */
 	private double inBorderVertical(double height, double y) {
 		return Math.min(gridElement.getRectangle().getHeight() - y - 1, height);
 	}
@@ -63,9 +54,9 @@ public class DrawHandlerSwing extends DrawHandler {
 		resetStyle();
 	}
 
-	public void setGraphics(Graphics g) {
-		g2 = (Graphics2D) g;
-	}
+    public void setGraphics(Graphics g) {
+        g2 = (Graphics2D) g;
+    }
 
 	private double getZoom() {
 		return handler.getZoomFactor();
@@ -89,7 +80,15 @@ public class DrawHandlerSwing extends DrawHandler {
 		return handler.getFontHandler().getFontSize(false);
 	}
 
-	/* DRAW METHODS */
+    @Override
+    protected void applyRotation() {
+    }
+
+	@Override
+    protected void resetRotation() {
+	}
+
+	/* DRAW METHODS - 保持不变 */
 	@Override
 	public void drawArc(double x, double y, double width, double height, double start, double extent, boolean open) {
 		double xZoomed = x * getZoom() + HALF_PX;
@@ -126,7 +125,6 @@ public class DrawHandlerSwing extends DrawHandler {
 					path.moveTo(x, y);
 					first = false;
 				}
-				// if this is the last point AND the first and last points are equal, close the path and fill the shape
 				else if (i == lastIdx && points[0].equals(points[lastIdx])) {
 					path.closePath();
 					fillShape = true;
@@ -155,37 +153,133 @@ public class DrawHandlerSwing extends DrawHandler {
 	}
 
 	@Override
-	public void printHelper(StringStyle[] text, PointDouble point, AlignHorizontal align) {
-		addText(new Text(text, point.x * getZoom(), point.y * getZoom(), align));
-	}
+    public void printHelper(StringStyle[] text, PointDouble point, AlignHorizontal align) {
+        if (getRotation() == Rotation.NONE) {
+            // 正常绘制
+            addText(new Text(text, point.x * getZoom(), point.y * getZoom(), align));
+        } else {
+            // 旋转绘制
+            addRotatedText(text, point, align);
+        }
+    }
 
-	protected void addShape(final Shape s) {
-		addShape(s, true);
-	}
-
-	protected void addShape(final Shape s, final boolean fillShape) {
+    // 添加旋转文字绘制方法
+	private void addRotatedText(final StringStyle[] text, final PointDouble point, final AlignHorizontal align) {
 		final Style styleAtDrawingCall = style.cloneFromMe();
+		final Rotation currentRotation = getRotation();
+
 		addDrawable(new DrawFunction() {
 			@Override
+			public void run() {
+				drawRotatedText(styleAtDrawingCall, text, point, align, currentRotation);
+			}
+		});
+    }
+
+    private void drawRotatedText(Style style, StringStyle[] text, PointDouble point, AlignHorizontal align, Rotation rotation) {
+        // System.out.println("=== drawRotatedText called ===");
+        // System.out.println("BOX: " + gridElement.getRealSize().width + " X " + gridElement.getRealSize().height);
+        // 保存当前变换
+        AffineTransform savedTransform = g2.getTransform();
+
+        try {
+            // 计算文字位置（考虑缩放）
+            double x = point.x * getZoom();
+            double y = point.y * getZoom();
+
+            // 计算文字尺寸
+            handler.getFontHandler().setFontSize(style.getFontSize());
+            DimensionDouble textSize = calculateTotalTextSize(text);
+            double halfTextHeight = textSize.getHeight() / 2.0;
+            double halfTextWidth = textSize.getWidth() / 2.0;
+            // System.out.println("TEXT BLOCK W:" + textSize.getHeight() + " H:" + textSize.getWidth());
+
+            // 计算文字的中心点
+            double textCenterX = x;
+            double textCenterY = y;
+
+            // 根据对齐方式调整文字中心点的X坐标
+            switch (align) {
+                case CENTER:
+                    // System.out.println("Center ");
+                    textCenterX += 0; // 居中对齐，X坐标已经是中心
+                    textCenterY -= halfTextHeight;
+                    break;
+                case LEFT:
+                    // System.out.println("LEFT ");
+                    textCenterX -= halfTextWidth; // 左对齐，需要向右移动半个宽度
+                    break;
+                case RIGHT:
+                    // System.out.println("RIGHT ");
+                    textCenterX += halfTextWidth; // 右对齐，需要向左移动半个宽度
+                    break;
+            }
+
+            // 使用复合变换：先移动到文字中心，旋转，再移回
+            g2.translate(textCenterX, textCenterY); // 移动到文字中心
+            g2.rotate(Math.toRadians(rotation.getDegrees())); // 旋转
+            g2.translate(-textCenterX, -textCenterY); // 移回原位
+
+            // 绘制文字
+            ColorOwn col = getOverlay().getForegroundColor() != null ? getOverlay().getForegroundColor() : style.getForegroundColor();
+            g2.setColor(Converter.convert(col));
+            g2.setFont(handler.getFontHandler().getFont());
+
+            handler.getFontHandler().writeText(g2, text, x, y, align);
+
+        } finally {
+            // 恢复变换
+            g2.setTransform(savedTransform);
+            handler.getFontHandler().resetFontSize();
+        }
+    }
+
+    // 添加计算文字总尺寸的方法
+    private DimensionDouble calculateTotalTextSize(StringStyle[] text) {
+        double maxWidth = 0;
+        double totalHeight = 0;
+
+        for (StringStyle line : text) {
+            DimensionDouble lineSize = handler.getFontHandler().getTextSize(line, false);
+            maxWidth = Math.max(maxWidth, lineSize.getWidth());
+            totalHeight += lineSize.getHeight();
+        }
+
+        // 添加行间距（除了最后一行）
+        if (text.length > 1) {
+            totalHeight += getDistanceBetweenTextLines() * (text.length - 1);
+        }
+
+        return new DimensionDouble(maxWidth, totalHeight);
+    }
+
+    protected void addShape(final Shape s) {
+        addShape(s, true);
+    }
+
+    protected void addShape(final Shape s, final boolean fillShape) {
+        final Style styleAtDrawingCall = style.cloneFromMe();
+        addDrawable(new DrawFunction() {
+            @Override
 			public void run() {
 				drawShape(styleAtDrawingCall, s, fillShape);
 			}
 		});
 	}
 
-	private void drawShape(Style style, Shape s, boolean fillShape) {
-		if (fillShape) {
-			// Shapes Background
-			g2.setColor(Converter.convert(style.getBackgroundColor()));
-			g2.fill(s);
-		}
+private void drawShape(Style style, Shape s, boolean fillShape) {
+    if (fillShape) {
+        // Shapes Background
+        g2.setColor(Converter.convert(style.getBackgroundColor()));
+        g2.fill(s);
+    }
+
 		if (translate) {
 			double xTranslation = s.getBounds().x == 0 ? Constants.EXPORT_DISPLACEMENT : 0;
 			double yTranslation = s.getBounds().y == 0 ? Constants.EXPORT_DISPLACEMENT : 0;
 			g2.translate(xTranslation, yTranslation);
 		}
 		if (style.getLineWidth() > 0) {
-			// Shapes Foreground
 			ColorOwn colOwn = getOverlay().getForegroundColor() != null ? getOverlay().getForegroundColor() : style.getForegroundColor();
 			g2.setColor(Converter.convert(colOwn));
 			g2.setStroke(Utils.getStroke(style.getLineType(), (float) style.getLineWidth()));
@@ -212,7 +306,9 @@ public class DrawHandlerSwing extends DrawHandler {
 		handler.getFontHandler().resetFontSize();
 	}
 
-	public void setTranslate(boolean translate) {
-		this.translate = translate;
-	}
+    public void setTranslate(boolean translate) {
+        this.translate = translate;
+    }
 }
+
+
